@@ -40,8 +40,6 @@ data/cache/*
 data/logs/*
 data/api_output/*
 data/~$*
-data/*.xlsx
-!data/name2tag_dict.json
 !data/.gitkeep
 
 # Claude Code 内部文件
@@ -50,14 +48,6 @@ data/*.xlsx
 # 测试输出
 api_output2/
 
-# 临时文件 / 调试文件
-api_调试.py
-temp_脚本.py
-问题.md
-
-# 测试数据文件
-test/
-test.xlsx
 
 # 外部文档 / 附件
 批量文件上传接口文档.docx
