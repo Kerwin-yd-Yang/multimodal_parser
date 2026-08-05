@@ -133,6 +133,22 @@ class ParseResponse(BaseModel):
 # 文本转Markdown工具
 # ============================================================================
 
+def strip_urls(text: str) -> str:
+    """
+    去除文本中的URL链接
+
+    Args:
+        text: 原始文本
+
+    Returns:
+        去除URL后的文本
+    """
+    if not text:
+        return ""
+    # 匹配 http/https/ftp URL
+    return re.sub(r'https?://[^\s\n\r\]」）】]+', '', text)
+
+
 def text_to_markdown(text: str) -> str:
     """
     将纯文本转换为Markdown格式
@@ -340,28 +356,12 @@ async def parse_document(request: ParseRequest) -> ParseResponse:
         "simplified_count": 0
     }
 
-    logger.info("=" * 80)
-    logger.info(f"[开始] 文档解析请求")
-    logger.info(f"  ID: {report_id}")
-    logger.info(f"  标题: {report_title}")
-    logger.info(f"  来源: {source_name}")
-    logger.info(f"  来源类型: {article_source}")
-    logger.info(f"  发布时间: {publish_time}")
-    logger.info(f"  输入方式: {'URL' if url else 'Content'}")
+    logger.info(f"[开始] 解析请求 - id={report_id}, title={report_title}, source_name={source_name}, article_source={article_source}, publish_time={publish_time}, input={'URL' if url else 'Content'}")
     if url:
-        logger.info(f"  URL: {url[:100]}...")
+        logger.debug(f"  URL: {url[:100]}...")
     else:
-        logger.info(f"  Content长度: {len(content) if content else 0}字符")
-    logger.info(f"  启用后处理: {request.enable_post_process}")
-    logger.info(f"  过滤无效主体: {request.enable_viewpoint_filter}")
-    logger.info(f"  拆分复合主体: {request.enable_viewpoint_split}")
-    logger.info(f"  品种名称统一: {request.enable_viewpoint_unify}")
-    logger.info(f"  品种去重: {request.enable_viewpoint_dedup}")
-    logger.info(f"  tag_id匹配: {request.enable_viewpoint_tag_match}")
-    logger.info(f"  情绪标准化: {request.enable_viewpoint_emotion_normalize}")
-    logger.info(f"  观点精简: {request.enable_viewpoint_simplify}")
-    logger.info(f"  核心内容: {request.enable_core_content}")
-    logger.info("=" * 80)
+        logger.debug(f"  content长度: {len(content) if content else 0}字符")
+    logger.debug(f"  后处理选项: enable_post_process={request.enable_post_process}, enable_viewpoint_filter={request.enable_viewpoint_filter}, enable_viewpoint_split={request.enable_viewpoint_split}, enable_viewpoint_unify={request.enable_viewpoint_unify}, enable_viewpoint_dedup={request.enable_viewpoint_dedup}, enable_viewpoint_tag_match={request.enable_viewpoint_tag_match}, enable_viewpoint_emotion_normalize={request.enable_viewpoint_emotion_normalize}, enable_viewpoint_simplify={request.enable_viewpoint_simplify}, enable_core_content={request.enable_core_content}")
 
     config = get_config_manager()
     max_workers = config.concurrency_config.get("visual_concurrency", 15)
@@ -385,11 +385,11 @@ async def parse_document(request: ParseRequest) -> ParseResponse:
         try:
             # ========== 情况1: URL解析 ==========
             if url:
-                logger.info("[步骤1] 下载文件...")
+                logger.debug("[步骤1] 下载文件...")
                 download_result = downloader.download(url)
 
                 if not download_result.success:
-                    logger.error(f"  下载失败: {download_result.error}")
+                    logger.error(f"下载失败: {download_result.error}")
                     return ParseResponse(
                         success=False,
                         error=f"下载失败: {download_result.error}",
@@ -398,18 +398,16 @@ async def parse_document(request: ParseRequest) -> ParseResponse:
 
                 file_path = download_result.file_path
                 file_type = download_result.file_type
-                filename = download_result.stem  # 用于提取器
-                logger.info(f"  文件: {download_result.filename} ({file_type})")
+                filename = download_result.stem
+                logger.debug(f"  文件下载完成: {download_result.filename} ({file_type})")
 
-                # ========== 情况1.1: 文本/PPT直接提取转换为Markdown ==========
                 if download_result.text_content:
-                    logger.info(f"[步骤2] 直接提取文本内容并转换为Markdown ({file_type})...")
+                    logger.debug(f"[步骤2] 直接提取文本内容并转换为Markdown ({file_type})...")
                     markdown_content = text_to_markdown(download_result.text_content)
-                    logger.info(f"  完成转换，原文本{len(download_result.text_content)}字符，Markdown{len(markdown_content)}字符")
+                    logger.debug(f"  文本转Markdown完成，{len(download_result.text_content)}→{len(markdown_content)}字符")
 
-                # ========== 情况1.2: 其他格式转图片进行视觉解析 ==========
                 else:
-                    logger.info("[步骤2] 转换为图片（支持缓存）...")
+                    logger.debug("[步骤2] 转换为图片（支持缓存）...")
 
                     # 创建输出目录用于缓存图片
                     cache_dir = Path(config.path_config.get("cache_dir", "data/cache"))
@@ -424,39 +422,38 @@ async def parse_document(request: ParseRequest) -> ParseResponse:
                         skip_existing=True,
                         existing_pages=existing_pages
                     )
-                    logger.info(f"  转换完成，共{len(images)}张图片")
+                    logger.debug(f"  转换完成，共{len(images)}张图片")
 
-                    logger.info(f"[步骤3] 视觉解析 - 并发数: {max_workers}")
+                    logger.debug(f"[步骤3] 视觉解析 - 并发数: {max_workers}")
                     results = visual_parser.parse_images(images)
 
                     success_count = 0
                     for i, result in enumerate(results, 1):
                         if result:
-                            logger.info(f"  图片{i}: {len(result)}字符")
+                            logger.debug(f"  图片{i}: {len(result)}字符")
                             success_count += 1
                         else:
-                            logger.warning(f"  图片{i}: 解析失败")
+                            logger.warning(f"  第{i}页: 解析失败")
 
                     markdown_content = "\n\n".join(filter(None, results))
-                    logger.info(f"  解析完成: {success_count}/{len(images)}成功，{len(markdown_content)}字符")
+                    logger.debug(f"  视觉解析完成: {success_count}/{len(images)}成功，{len(markdown_content)}字符")
 
             # ========== 情况2: Content直接输出 ==========
             elif content:
-                logger.info("[步骤1] 直接使用Content内容")
-                logger.info(f"  原始长度: {len(content)}字符")
+                logger.debug("[步骤1] 直接使用Content内容，原始长度: {}字符".format(len(content)))
 
                 # 检测内容类型并格式化（去除HTML等脏数据）
                 content_type = ContentFormatter.detect_content_type(content)
-                logger.info(f"  内容类型: {content_type}")
+                logger.debug(f"  内容类型: {content_type}")
 
                 markdown_content = ContentFormatter.format_content(content, content_type)
-                logger.info(f"  格式化后长度: {len(markdown_content)}字符")
-                logger.info(f"  预览: {markdown_content[:200]}...")
+                logger.debug(f"  格式化完成，{len(content)}→{len(markdown_content)}字符")
+                logger.debug(f"  预览: {markdown_content[:200]}...")
 
                 filename = "content"
 
             else:
-                logger.error("[错误] url和content都不能为空")
+                logger.error("url和content不能同时为空")
                 return ParseResponse(
                     success=False,
                     error="url和content必须提供一个",
@@ -465,7 +462,10 @@ async def parse_document(request: ParseRequest) -> ParseResponse:
 
             # ========== 步骤: 并发提取摘要、核心观点和核心内容 ==========
             if markdown_content:
-                logger.info("[步骤] 启动并发提取: 摘要 + 核心观点 + 核心内容")
+                logger.debug("[步骤] 启动并发提取: 摘要 + 核心观点 + 核心内容")
+
+                # 清理URL链接（仅用于分析，不动原始markdown_content）
+                clean_content = strip_urls(markdown_content)
 
                 # 创建独立的LLM客户端用于提取
                 summary_llm = LLMClient()
@@ -497,32 +497,30 @@ async def parse_document(request: ParseRequest) -> ParseResponse:
                     """提取摘要（线程函数）"""
                     nonlocal summary
                     try:
-                        logger.info("  [线程1] 开始提取摘要...")
-                        result = summary_extractor.extract(markdown_content, filename)
+                        logger.debug("  [摘要] 开始提取...")
+                        result = summary_extractor.extract(clean_content, filename)
                         if result.success:
                             summary = result.summary
-                            logger.info(f"  [线程1] 摘要提取成功: {len(summary)}字符")
+                            logger.debug(f"  摘要提取完成: {len(summary)}字符")
                         else:
-                            logger.warning(f"  [线程1] 摘要提取失败: {result.error}")
+                            logger.warning(f"  summary提取失败: {result.error}")
                             summary = ""
                     except Exception as e:
-                        logger.error(f"  [线程1] 摘要提取异常: {e}")
+                        logger.error(f"  summary提取异常: {e}")
                         summary = ""
 
                 def extract_viewpoints():
                     """提取核心观点（线程函数）"""
                     nonlocal viewpoints, viewpoint_stats
                     try:
-                        logger.info("  [线程2] 开始提取核心观点...")
-                        # 使用局部存储的后处理选项
+                        logger.debug("  [观点] 开始提取...")
                         result = viewpoint_extractor.extract(
-                            markdown_content,
+                            clean_content,
                             filename,
                             **post_process_opts
                         )
                         if result.success:
                             viewpoints = result.viewpoints
-                            # 记录后处理统计
                             viewpoint_stats['raw_count'] = len(result.raw_viewpoints) if result.raw_viewpoints else len(viewpoints)
                             viewpoint_stats['filtered_count'] = result.filtered_count
                             viewpoint_stats['split_count'] = result.split_count
@@ -530,19 +528,17 @@ async def parse_document(request: ParseRequest) -> ParseResponse:
                             viewpoint_stats['dedup_count'] = result.dedup_count
                             viewpoint_stats['normalized_count'] = result.normalized_count
                             viewpoint_stats['simplified_count'] = result.simplified_count
-                            logger.info(f"  [线程2] 核心观点提取成功: {len(viewpoints)}个主体")
-                            if result.raw_viewpoints:
-                                logger.info(f"  [线程2] 原始提取{viewpoint_stats['raw_count']}个，后处理后{len(viewpoints)}个")
-                                logger.info(f"  [线程2] 统计: 过滤{viewpoint_stats['filtered_count']} 拆分{viewpoint_stats['split_count']} 统一{viewpoint_stats['unified_count']} 去重{viewpoint_stats['dedup_count']} 情绪标准化{viewpoint_stats['normalized_count']} 精简{viewpoint_stats['simplified_count']}")
+                            logger.debug(f"  观点提取完成: {len(viewpoints)}个主体 (原始{viewpoint_stats['raw_count']}个)")
+                            logger.debug(f"  观点统计: 过滤{viewpoint_stats['filtered_count']} 拆分{viewpoint_stats['split_count']} 统一{viewpoint_stats['unified_count']} 去重{viewpoint_stats['dedup_count']} 情绪{viewpoint_stats['normalized_count']} 精简{viewpoint_stats['simplified_count']}")
                         else:
-                            logger.warning(f"  [线程2] 核心观点提取失败: {result.error}")
+                            logger.warning(f"  viewpoint提取失败: {result.error}")
                             viewpoints = []
                     except Exception as e:
-                        logger.error(f"  [线程2] 核心观点提取异常: {e}")
+                        logger.error(f"  viewpoint提取异常: {e}")
                         viewpoints = []
 
                 # 第一阶段：并发执行摘要和观点提取（2个线程）
-                logger.info("[步骤] 第一阶段：并发提取摘要和核心观点...")
+                logger.debug("[步骤] 第一阶段：并发提取摘要和核心观点...")
                 with ThreadPoolExecutor(max_workers=2) as executor:
                     future_summary = executor.submit(extract_summary)
                     future_viewpoints = executor.submit(extract_viewpoints)
@@ -551,42 +547,43 @@ async def parse_document(request: ParseRequest) -> ParseResponse:
                     future_summary.result()
                     future_viewpoints.result()
 
-                logger.info("[步骤] 第一阶段完成，摘要和核心观点已提取")
+                logger.debug("[步骤] 第一阶段完成，摘要和核心观点已提取")
 
                 # 第二阶段：串行执行核心内容提取（依赖观点结果）
-                logger.info("[步骤] 第二阶段：提取核心内容...")
+                logger.debug("[步骤] 第二阶段：提取核心内容...")
                 try:
-                    logger.info("  [线程3] 开始提取核心内容...")
-                    # 使用已经提取并后处理后的研究主体列表
+                    logger.debug("  [核心内容] 开始提取...")
                     result = core_content_extractor.extract(
-                        markdown_content,
+                        clean_content,
                         filename,
                         research_subjects_list=viewpoints if viewpoints else None,
-                        extract_highlights=True  # 提取研究亮点
+                        extract_highlights=True
                     )
                     if result.success:
                         core_contents = result.subjects
                         highlights = result.highlights or None
-                        logger.info(f"  [线程3] 核心内容提取成功: {len(core_contents)}个主体")
+                        logger.debug(f"  核心内容提取完成: {len(core_contents)}个主体")
                         if highlights:
-                            logger.info(f"  [线程3] 研究亮点提取成功: {len(highlights)}字符")
+                            logger.debug(f"  研究亮点: {len(highlights)}字符")
                         else:
-                            logger.info(f"  [线程3] 研究亮点提取结果为空")
+                            logger.debug("  研究亮点为空")
                     else:
-                        logger.warning(f"  [线程3] 核心内容提取失败: {result.error}")
+                        logger.warning(f"  core_content提取失败: {result.error}")
                         core_contents = []
                         highlights = None
                 except Exception as e:
-                    logger.error(f"  [线程3] 核心内容提取异常: {e}")
+                    logger.error(f"  core_content提取异常: {e}")
                     core_contents = []
                     highlights = None
 
-                logger.info("[步骤] 第二阶段完成，核心内容已提取")
-                logger.info("[步骤] 所有提取任务完成")
+                logger.debug("[步骤] 所有提取任务完成")
 
             # ========== 格式化core_content为文本 ==========
             if core_contents:
                 core_content_text = format_core_content_to_text(core_contents)
+            else:
+                # 无核心内容时，研究亮点也必须为空（亮点基于核心内容）
+                highlights = None
 
             # ========== 转换viewpoints为生产环境格式 ==========
             subjects_display = []
@@ -596,15 +593,9 @@ async def parse_document(request: ParseRequest) -> ParseResponse:
             # ========== 使用title或id作为报告名称 ==========
             pdf_name = report_title or report_id or f"report_{int(time.time())}"
 
-            logger.info("=" * 80)
             logger.info(f"[完成] 解析成功，耗时{time.time() - start_time:.2f}秒")
-            logger.info(f"  Markdown长度: {len(markdown_content)}字符")
-            logger.info(f"  摘要长度: {len(summary)}字符")
-            logger.info(f"  核心观点数量: {len(viewpoints)}个 (原始{viewpoint_stats['raw_count']}个)")
-            logger.info(f"  核心内容数量: {len(core_contents)}个")
-            logger.info(f"  研究亮点: {'有' if highlights else '无'} ({len(highlights) if highlights else 0}字符)")
-            logger.info(f"  统计: 过滤{viewpoint_stats['filtered_count']} 拆分{viewpoint_stats['split_count']} 统一{viewpoint_stats['unified_count']} 去重{viewpoint_stats['dedup_count']} 情绪标准化{viewpoint_stats['normalized_count']} 观点精简{viewpoint_stats['simplified_count']}")
-            logger.info("=" * 80)
+            logger.info(f"  markdown: {len(markdown_content)}字符, summary: {len(summary)}字符, viewpoints: {len(viewpoints)}个, core_content: {len(core_contents)}个, highlights: {'有' if highlights else '无'}")
+            logger.debug(f"  观点详情: 原始{viewpoint_stats['raw_count']}个, 过滤{viewpoint_stats['filtered_count']} 拆分{viewpoint_stats['split_count']} 统一{viewpoint_stats['unified_count']} 去重{viewpoint_stats['dedup_count']} 情绪{viewpoint_stats['normalized_count']} 精简{viewpoint_stats['simplified_count']}")
 
             # ========== 原始结果 ==========
             raw_result = ParseResponse(
@@ -658,7 +649,7 @@ async def parse_document(request: ParseRequest) -> ParseResponse:
                         with open(filepath, 'r', encoding='utf-8') as f:
                             all_data = json.load(f)
                     except Exception as e:
-                        logger.warning(f"[保存] 读取现有文件失败，将创建新文件: {e}")
+                        logger.warning(f"[Save] 读取现有文件失败，将创建新文件: {e}")
                         all_data = {"results": []}
 
                 # 追加新结果
@@ -669,18 +660,17 @@ async def parse_document(request: ParseRequest) -> ParseResponse:
                 with open(filepath, 'w', encoding='utf-8') as f:
                     json.dump(all_data, f, ensure_ascii=False, indent=2)
 
-                logger.info(f"[保存] 结果已追加到统一文件: {filepath} (总数: {all_data['total_count']})")
+                logger.info(f"[Save] 结果已追加到: {filepath} (total: {all_data['total_count']})")
             except Exception as e:
-                logger.warning(f"[保存] 保存结果失败: {e}")
+                logger.warning(f"[Save] 保存结果失败: {e}")
 
             # ========== 调试输出JSON ==========
-            logger.info(f"[出参] {json.dumps(filtered_result, ensure_ascii=False, indent=2)}")
-            logger.info("=" * 80)
+            logger.debug(f"[出参] {json.dumps(filtered_result, ensure_ascii=False, indent=2)}")
 
             return ParseResponse(**filtered_result)
 
         except Exception as e:
-            logger.exception("[失败] 解析过程中发生异常")
+            logger.exception("解析过程中发生异常")
             return ParseResponse(
                 success=False,
                 error=f"解析异常: {str(e)}",
@@ -734,13 +724,7 @@ if __name__ == "__main__":
     port = 8010
     host = "0.0.0.0"
 
-    print("=" * 80)
-    print("多模态文档解析API服务")
-    print("=" * 80)
-    print(f"环境: {config.environment}")
-    print(f"监听地址: http://{host}:{port}")
-    print(f"接口文档: http://localhost:{port}/docs")
-    print(f"架构: 异步API + 线程池并发处理")
-    print("=" * 80)
+    logger.info("多模态文档解析API服务启动")
+    logger.info("环境: %s, 监听: http://%s:%s, 文档: http://localhost:%s/docs", config.environment, host, port, port)
 
     uvicorn.run(app, host=host, port=port, log_level="info")

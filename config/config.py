@@ -9,17 +9,16 @@
 """
 
 import os
+import logging
 from pathlib import Path
 
-# ============================================================================
-# 🔧 环境选择（请根据需要修改）
-# ============================================================================
+logger = logging.getLogger("config")
 
-# 可选值: "local"（本地开发）, "test"（测试）, "production"（生产）
-# 建议开发时使用 "local"，正式部署时使用 "production"
+# ...existing code...
+
 ENVIRONMENT = os.getenv("ENVIRONMENT", "local")
 
-print(f"当前环境: {ENVIRONMENT}")
+logger.debug("当前环境: %s", ENVIRONMENT)
 
 # ============================================================================
 # 📧 LLM模型配置
@@ -289,32 +288,11 @@ class EnvironmentConfig:
 
     def print_current_config(self):
         """打印当前配置"""
-        print(f"\n{'='*60}")
-        print(f"当前环境配置: {self.environment.upper()}")
-        print(f"{'='*60}")
-        print(f"\n📧 模型配置:")
-        print(f"  URL: {self.model_config['url']}")
-        print(f"  模型: {self.model_config['model']}")
-        print(f"  超时: {self.model_config['timeout']}秒")
-        print(f"  最大tokens: {self.model_config['max_tokens']}")
-
-        print(f"\n⚡ 并发配置:")
-        print(f"  转换并发: {self.concurrency_config['convert_concurrency']}")
-        print(f"  视觉解析并发: {self.concurrency_config['visual_concurrency']}")
-
-        print(f"\n🔄 重试配置:")
-        print(f"  启用重试: {self.retry_config['enable_retry']}")
-        print(f"  最大重试: {self.retry_config['max_retries']}")
-
-        print(f"\n📁 路径配置:")
-        for key, value in self.path_config.items():
-            print(f"  {key}: {value}")
-
-        print(f"\n🌐 API配置:")
-        print(f"  监听地址: {self.api_config['host']}:{self.api_config['port']}")
-        print(f"  工作进程: {self.api_config['workers']}")
-
-        print(f"\n{'='*60}\n")
+        logger.info("当前环境配置: %s", self.environment.upper())
+        logger.debug("模型: %s, URL: %s", self.model_config['model'], self.model_config['url'])
+        logger.debug("并发: 转换=%s, 视觉=%s", self.concurrency_config['convert_concurrency'], self.concurrency_config['visual_concurrency'])
+        logger.debug("重试: 启用=%s, 最大=%s", self.retry_config['enable_retry'], self.retry_config['max_retries'])
+        logger.debug("API: %s:%s, workers=%s", self.api_config['host'], self.api_config['port'], self.api_config['workers'])
 
     def switch_environment(self, new_environment: str):
         """
@@ -326,7 +304,7 @@ class EnvironmentConfig:
         global ENVIRONMENT
         ENVIRONMENT = new_environment
         self.environment = new_environment
-        print(f"已切换到环境: {new_environment}")
+        logger.debug("已切换到环境: %s", new_environment)
 
 
 # ============================================================================
@@ -347,7 +325,7 @@ def set_environment(env: str):
     """设置环境"""
     global ENVIRONMENT
     ENVIRONMENT = env
-    print(f"环境已设置为: {env}")
+    logger.debug("环境已设置为: %s", env)
 
 
 # ============================================================================

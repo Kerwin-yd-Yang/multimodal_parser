@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from parsers.core.llm import LLMClient
 from parsers.core.logger import get_logger
-from config.content_prompts import SUMMARY_PROMPT
+from config.prompts import SUMMARY_PROMPT
 
 logger = get_logger("summary_extractor")
 

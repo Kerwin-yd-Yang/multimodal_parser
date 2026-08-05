@@ -14,7 +14,7 @@ sys.path.insert(0, str(CorePath(__file__).parent.parent))
 
 from parsers.core.llm import LLMClient
 from parsers.core.logger import get_logger
-from config.content_prompts import CORE_CONTENT_PROMPT, GENERAL_CORE_CONTENT_PROMPT, HIGHLIGHT_EXTRACTION_PROMPT
+from config.prompts import CORE_CONTENT_PROMPT, GENERAL_CORE_CONTENT_PROMPT, HIGHLIGHT_EXTRACTION_PROMPT
 
 logger = get_logger("content_extractor")
 
@@ -183,9 +183,7 @@ class CoreContentExtractor:
 
         logger.debug(f"核心内容提取成功，共{len(subjects)}个研究主体")
         for i, subject in enumerate(subjects, 1):
-            logger.debug(f"  主体{i}: {subject.get('研究主体', '')}")
-            logger.debug(f"    总结: {subject.get('总结', '')[:50]}...")
-            logger.debug(f"    主要研究逻辑: {subject.get('主要研究逻辑', '')[:50]}...")
+            logger.debug(f"  主体{i}: {subject.get('研究主体', '')} (总结{len(subject.get('总结', ''))}字, 逻辑{len(subject.get('主要研究逻辑', ''))}字)")
 
         # 提取研究亮点
         highlights = None
@@ -236,6 +234,8 @@ class CoreContentExtractor:
             cleaned = response.strip()
             cleaned = re.sub(r'```\w*\s*', '', cleaned)
             cleaned = re.sub(r'```\s*', '', cleaned)
+            # 清理LLM输出的编号列表标记（如 "1.【", "2.【" 等，含跨行情况如 "5.\n【"）
+            cleaned = re.sub(r'\d+\.\s*\n?(?=【)', '', cleaned)
 
             # 提取所有【xxx】段落
             parts = re.split(r'【(.+?)】', cleaned)
@@ -253,11 +253,21 @@ class CoreContentExtractor:
             # 之后交替: section_name, section_content
             sections = []
             skip_words = {"无", "暂无", "无相关内容", "无分析", "无数据", "无亮点", "没有", "无。", "暂无。"}
+            skip_patterns = ["文中未", "原文未", "无相关", "报告未", "无明确", "未提供", "未涉及", "未说明", "未包含"]
             for i in range(1, len(parts), 2):
                 title = parts[i].strip()
                 body = parts[i + 1].strip() if i + 1 < len(parts) else ""
-                if title and body and body not in skip_words:
-                    sections.append((title, body))
+                # 清理body末尾残留的编号（如 "无\n4." → "无"）
+                body = re.sub(r'\n\d+\.\s*$', '', body).strip()
+                if not title or not body:
+                    continue
+                # 精确匹配 skip_words
+                if body in skip_words:
+                    continue
+                # 模糊匹配 skip_patterns（body 包含这些关键词即为无效内容）
+                if any(p in body for p in skip_patterns):
+                    continue
+                sections.append((title, body))
 
             if not sections:
                 logger.debug("核心内容解析后无有效段落")

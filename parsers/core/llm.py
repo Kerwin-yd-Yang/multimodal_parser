@@ -99,7 +99,7 @@ class LLMClient:
         for attempt in range(max_retries + 1):
             if attempt > 0:
                 delay = min(base_delay * (2 ** (attempt - 1)), max_delay)
-                logger.warning(f"重试第{attempt}次，等待{delay:.1f}秒...")
+                logger.debug(f"重试第{attempt}次，等待{delay:.1f}秒...")
                 time.sleep(delay)
 
             try:
@@ -119,7 +119,7 @@ class LLMClient:
 
                 if response.status_code != 200:
                     last_error = f"HTTP {response.status_code}: {response.text}"
-                    logger.error(f"请求失败: {last_error}")
+                    logger.debug(f"请求失败({attempt + 1}/{max_retries + 1}): {last_error}")
                     continue
 
                 result = response.json()
@@ -130,15 +130,15 @@ class LLMClient:
 
             except requests.exceptions.Timeout:
                 last_error = "请求超时"
-                logger.error(f"请求超时 (attempt {attempt + 1}/{max_retries})")
+                logger.debug(f"请求超时 (attempt {attempt + 1}/{max_retries + 1})")
 
             except requests.exceptions.RequestException as e:
                 last_error = f"网络错误: {str(e)}"
-                logger.error(f"网络错误 (attempt {attempt + 1}/{max_retries}): {e}")
+                logger.debug(f"网络错误 (attempt {attempt + 1}/{max_retries + 1}): {e}")
 
             except Exception as e:
                 last_error = f"未知错误: {str(e)}"
-                logger.exception(f"未知错误 (attempt {attempt + 1}/{max_retries})")
+                logger.debug(f"未知LLM错误 (attempt {attempt + 1}/{max_retries + 1}): {e}")
 
         # 所有重试都失败
         return VisualParseResponse(
