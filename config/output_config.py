@@ -8,6 +8,7 @@
 2. 或者注释掉该字段
 3. 重启服务即可生效
 """
+import re
 
 # ===== API出参配置 =====
 
@@ -125,6 +126,29 @@ SUBJECT_FIELDS_CONFIG = {
 """
 
 
+def _strip_all_strings(obj):
+    """
+    递归去除所有字符串值中的空格，以及括号注释
+
+    Args:
+        obj: 任意类型的对象
+
+    Returns:
+        清理后的对象
+    """
+    if isinstance(obj, str):
+        # 去除中文括号及其内容（如"（注：xxx）"）
+        obj = re.sub(r'（[^）]*）', '', obj)
+        # 去除所有空格：包括前后空格和内部空格
+        return obj.replace(" ", "").replace("　", "")
+    elif isinstance(obj, dict):
+        return {k: _strip_all_strings(v) for k, v in obj.items()}
+    elif isinstance(obj, list):
+        return [_strip_all_strings(item) for item in obj]
+    else:
+        return obj
+
+
 def filter_output(data: dict, config: dict = None) -> dict:
     """
     根据配置过滤输出数据
@@ -152,6 +176,9 @@ def filter_output(data: dict, config: dict = None) -> dict:
                 # 允许所有值，包括空字符串和 None
                 result[key] = value if value is not None else ""
 
+    # 递归去除所有字符串值中的空格
+    result = _strip_all_strings(result)
+
     return result
 
 
@@ -175,6 +202,7 @@ def filter_subjects(subjects: list) -> list:
                 # 允许空字符串和 None，只要是False的值都保留
                 filtered_subject[key] = value if value is not None else ""
 
-        result.append(filtered_subject)
+        # 去除该研究主体所有字段值中的空格
+        result.append(_strip_all_strings(filtered_subject))
 
     return result

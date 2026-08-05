@@ -569,7 +569,7 @@ class DocumentConverter:
             except ImportError:
                 raise ValueError("Excel转换需要安装 openpyxl: pip install openpyxl")
 
-        logger.info(f"Excel共有 {len(sheet_names)} 个工作表")
+        logger.debug(f"Excel共有 {len(sheet_names)} 个工作表")
 
         try:
             font = ImageFont.truetype("C:/Windows/Fonts/msyh.ttc", 16)
@@ -667,7 +667,7 @@ class DocumentConverter:
             if result:
                 images.append(result)
 
-        logger.info(f"Excel转换完成: 成功 {len(images)}/{len(sheet_names)}个工作表")
+        logger.debug(f"Excel转换完成: 成功 {len(images)}/{len(sheet_names)}个工作表")
         return images
 
     def __del__(self):

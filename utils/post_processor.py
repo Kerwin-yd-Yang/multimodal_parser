@@ -316,6 +316,27 @@ class TagMatcher:
 
         return self._name2tag_dict
 
+    @staticmethod
+    def _pick_best_root(roots: list) -> Optional[Dict[str, str]]:
+        """
+        从roots中按优先级选择最佳匹配：
+        1. 优先选 name_root 以 "品种>" 开头的
+        2. 其次选 name_root 以 "市场>期货>" 开头的
+        3. 都没匹配到返回 None
+        """
+        if not roots:
+            return None
+
+        for root in roots:
+            if root.get("name_root", "").startswith("品种>"):
+                return root
+
+        for root in roots:
+            if root.get("name_root", "").startswith("市场>期货>"):
+                return root
+
+        return None
+
     def match_tag(self, variety_name: str) -> TagMatchResult:
         """
         匹配品种名称对应的tag_id和name_root
@@ -337,40 +358,40 @@ class TagMatcher:
         if variety_name in SPECIAL_VARIETY_MAPPING:
             mapped_name = SPECIAL_VARIETY_MAPPING[variety_name]
             if mapped_name in name2tag:
-                roots = name2tag[mapped_name].get("root", [])
-                if roots:
-                    result.tag_id = roots[0].get("tag_root")
-                    result.name_root = roots[0].get("name_root")
+                best = self._pick_best_root(name2tag[mapped_name].get("root", []))
+                if best:
+                    result.tag_id = best.get("tag_root")
+                    result.name_root = best.get("name_root")
                     logger.debug(f"使用特殊品种映射匹配: {variety_name} -> {mapped_name}")
                     return result
 
         # 1. 字典直接查找
         if variety_name in name2tag:
-            roots = name2tag[variety_name].get("root", [])
-            if roots:
-                result.tag_id = roots[0].get("tag_root")
-                result.name_root = roots[0].get("name_root")
+            best = self._pick_best_root(name2tag[variety_name].get("root", []))
+            if best:
+                result.tag_id = best.get("tag_root")
+                result.name_root = best.get("name_root")
                 return result
 
         # 2. 映射表匹配：全称（如"聚氯乙烯"）→ 简称（如"PVC"）
         if variety_name in SUBJECT_MAPPING_REVERSE:
             mapped_name = SUBJECT_MAPPING_REVERSE[variety_name]
             if mapped_name in name2tag:
-                roots = name2tag[mapped_name].get("root", [])
-                if roots:
-                    result.tag_id = roots[0].get("tag_root")
-                    result.name_root = roots[0].get("name_root")
+                best = self._pick_best_root(name2tag[mapped_name].get("root", []))
+                if best:
+                    result.tag_id = best.get("tag_root")
+                    result.name_root = best.get("name_root")
                     logger.debug(f"使用映射表匹配: {variety_name} -> {mapped_name}")
                     return result
 
         # 3. 路径末节点匹配：遍历字典，检查name_root的最后一个节点
         for dict_name in name2tag:
-            roots = name2tag[dict_name].get("root", [])
-            if roots:
-                name_root = roots[0].get("name_root", "")
+            best = self._pick_best_root(name2tag[dict_name].get("root", []))
+            if best:
+                name_root = best.get("name_root", "")
                 name_parts = name_root.split('>')
                 if name_parts and name_parts[-1] == variety_name:
-                    result.tag_id = roots[0].get("tag_root")
+                    result.tag_id = best.get("tag_root")
                     result.name_root = name_root
                     logger.debug(f"使用路径末节点匹配: {variety_name} -> {name_root}")
                     return result
@@ -602,9 +623,7 @@ class PostProcessor:
                 unified_count=0
             )
 
-        logger.debug("=" * 80)
         logger.debug(f"开始后处理，原始观点数量: {len(viewpoints)}")
-        logger.debug("=" * 80)
 
         processed = viewpoints.copy()
         filtered_count = 0
@@ -736,15 +755,7 @@ class PostProcessor:
 
             logger.debug(f"  情绪标准化数量: {normalized_count}个")
 
-        logger.debug("=" * 80)
-        logger.debug(f"后处理完成")
-        logger.debug(f"  过滤: {filtered_count}")
-        logger.debug(f"  拆分: {split_count}")
-        logger.debug(f"  统一: {unified_count}")
-        logger.debug(f"  情绪标准化: {normalized_count}")
-        logger.debug(f"  去重: {dedup_count}")
-        logger.debug(f"  最终: {len(processed)}个观点")
-        logger.debug("=" * 80)
+        logger.debug(f"后处理完成: 过滤{filtered_count} 拆分{split_count} 统一{unified_count} 情绪{normalized_count} 去重{dedup_count} -> 最终{len(processed)}个观点")
 
         return PostProcessResult(
             success=True,

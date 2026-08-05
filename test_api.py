@@ -51,7 +51,7 @@ TIMEOUT = 600
 OUTPUT_DIR = "data/api_output"
 
 # --- 批量模式测试数据文件 ---
-TEST_FILE = "test.xlsx"
+TEST_FILE = "data/test.xlsx"
 
 # ============================================================
 # >>> 常量定义结束，以下无需修改

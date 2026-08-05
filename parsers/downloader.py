@@ -337,7 +337,7 @@ class FileDownloader:
 
             if attempt > 0:
                 delay = min(base_delay * (2 ** (attempt - 1)), max_delay)
-                logger.warning(f"下载重试第{attempt}次，等待{delay:.1f}秒... (URL: {url[:80]})")
+                logger.debug(f"下载重试第{attempt}次，等待{delay:.1f}秒... (URL: {url[:80]})")
                 time.sleep(delay)
 
             try:
@@ -347,7 +347,7 @@ class FileDownloader:
 
                 if response.status_code != 200:
                     last_error = f"HTTP {response.status_code}"
-                    logger.error(f"下载失败: {last_error}")
+                    logger.debug(f"下载失败({attempt + 1}/{max_retries + 1}): {last_error}")
                     continue
 
                 # 获取文件名
@@ -395,15 +395,15 @@ class FileDownloader:
 
             except requests.exceptions.Timeout:
                 last_error = "下载超时"
-                logger.error(f"下载超时 (attempt {attempt + 1}/{max_retries})")
+                logger.debug(f"下载超时 (attempt {attempt + 1}/{max_retries + 1})")
 
             except requests.exceptions.RequestException as e:
                 last_error = f"网络错误: {str(e)}"
-                logger.error(f"网络错误 (attempt {attempt + 1}/{max_retries}): {e}")
+                logger.debug(f"网络错误 (attempt {attempt + 1}/{max_retries + 1}): {e}")
 
             except Exception as e:
                 last_error = f"未知错误: {str(e)}"
-                logger.exception(f"未知错误 (attempt {attempt + 1}/{max_retries})")
+                logger.debug(f"未知下载错误 (attempt {attempt + 1}/{max_retries + 1}): {e}")
 
         return DownloadResult(
             success=False,

@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from parsers.core.llm import LLMClient
 from parsers.core.logger import get_logger
-from config.content_prompts import VIEWPOINT_EXTRACTION_PROMPT
+from config.prompts import VIEWPOINT_EXTRACTION_PROMPT
 from utils.viewpoint_simplifier import ViewpointSimplifier
 
 logger = get_logger("viewpoint_extractor")
@@ -210,7 +210,6 @@ class ViewpointExtractor:
 
         except Exception as e:
             logger.error(f"核心观点提取异常: {e}")
-            logger.exception("详细错误信息")
             return ViewpointExtractionResult(
                 success=False,
                 filename=filename,

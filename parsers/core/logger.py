@@ -101,7 +101,7 @@ def get_logger(
 
             # 文件handler
             file_handler = logging.FileHandler(log_path, encoding='utf-8')
-            file_handler.setLevel(logging.DEBUG)  # 文件记录所有级别
+            file_handler.setLevel(log_level)  # 文件日志与控制台同级别
             file_formatter = logging.Formatter(DETAILED_FORMAT, datefmt="%Y-%m-%d %H:%M:%S")
             file_handler.setFormatter(file_formatter)
             logger.addHandler(file_handler)

@@ -13,7 +13,7 @@ sys.path.insert(0, str(CorePath(__file__).parent.parent))
 
 from parsers.core.llm import LLMClient
 from parsers.core.logger import get_logger
-from config.content_prompts import SIMPLIFY_PROMPT
+from config.prompts import SIMPLIFY_PROMPT
 
 logger = get_logger("viewpoint_simplifier")
 
@@ -180,7 +180,6 @@ class ViewpointSimplifier:
 
         except Exception as e:
             logger.error(f"精简观点异常: {e}")
-            logger.exception("详细错误信息")
             return SimplificationResult(
                 success=False,
                 original=viewpoint,
